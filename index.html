@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Climate Shift: Final Hour</title>
+    <style>
+        :root {
+            --bg: #0a192f;
+            --surface: #112240;
+            --accent: #64ffda;
+            --text: #ccd6f6;
+            --danger: #ff4d4d;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        #game-container {
+            width: 90%;
+            max-width: 800px;
+            background: var(--surface);
+            padding: 30px;
+            border: 2px solid var(--accent);
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+            background: rgba(100, 255, 218, 0.1);
+            padding: 15px;
+            border-radius: 4px;
+        }
+
+        .stat-box { text-align: center; font-weight: bold; }
+        .stat-val { display: block; color: var(--accent); font-size: 1.2em; }
+
+        .btn {
+            background: transparent;
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            padding: 12px 20px;
+            margin: 10px 5px;
+            cursor: pointer;
+            transition: 0.3s;
+            font-family: inherit;
+            width: 100%;
+            text-align: left;
+        }
+
+        .btn:hover:not(:disabled) { background: rgba(100, 255, 218, 0.1); }
+        .btn:disabled { border-color: #444; color: #444; cursor: not-allowed; }
+
+        .source-link {
+            font-size: 0.8em;
+            color: #8892b0;
+            margin-top: 10px;
+            display: block;
+            font-style: italic;
+        }
+
+        .hidden { display: none; }
+        
+        #character-selection {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .achievement {
+            color: gold;
+            font-size: 0.9em;
+            margin-top: 10px;
+            border-left: 2px solid gold;
+            padding-left: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- Screen 1: Intro -->
+    <div id="screen-intro">
+        <h1>Climate Shift</h1>
+        <p>2026 год. Планета на пороге необратимых изменений. Вы берете на себя роль лидера, чьи решения определят, выживет ли цивилизация или утонет в хаосе.</p>
+        <button class="btn" onclick="showScreen('screen-chars')">Начать миссию</button>
+    </div>
+
+    <!-- Screen 2: Characters -->
+    <div id="screen-chars" class="hidden">
+        <h2>Выберите лидера</h2>
+        <div id="character-selection">
+            <button class="btn" onclick="selectChar(0)"><b>Технократ</b><br>+Бюджет, -Популярность (Верит в ИИ)</button>
+            <button class="btn" onclick="selectChar(1)"><b>Эко-Активист</b><br>-Бюджет, -CO2 (Радикальные меры)</button>
+            <button class="btn" onclick="selectChar(2)"><b>Промышленник</b><br>++Бюджет, ++CO2 (Бизнес прежде всего)</button>
+            <button class="btn" onclick="selectChar(3)"><b>Дипломат</b><br>+Популярность, Сбалансированные статы</button>
+            <button class="btn" onclick="selectChar(4)"><b>Популист</b><br>++Популярность, --Бюджет (Обещает всё)</button>
+        </div>
+    </div>
+
+    <!-- Screen 3: Game -->
+    <div id="screen-game" class="hidden">
+        <div class="stats">
+            <div class="stat-box">Деньги: <span id="stat-money" class="stat-val">0</span></div>
+            <div class="stat-box">CO2: <span id="stat-co2" class="stat-val">0</span></div>
+            <div class="stat-box">Рейтинг: <span id="stat-pop" class="stat-val">0</span></div>
+            <div class="stat-box">Temp: <span id="stat-temp" class="stat-val">0</span></div>
+        </div>
+        
+        <div id="scenario-content">
+            <h3 id="quest-title"></h3>
+            <p id="quest-desc"></p>
+            <div id="options"></div>
+            <p class="source-link" id="quest-source"></p>
+        </div>
+
+        <div id="achievements-log"></div>
+    </div>
+
+    <!-- Screen 4: Ending -->
+    <div id="screen-end" class="hidden">
+        <h2 id="end-title"></h2>
+        <p id="end-desc"></p>
+        <button class="btn" onclick="location.reload()">Начать заново</button>
+    </div>
+</div>
+
+<script>
+    let state = {
+        money: 0, co2: 50, pop: 50, temp: 1.1,
+        step: 0, achievements: []
+    };
+
+    const characters = [
+        { name: "Технократ", money: 1500, co2: 50, pop: 40, temp: 1.1 },
+        { name: "Эко-Активист", money: 500, co2: 30, pop: 50, temp: 1.1 },
+        { name: "Промышленник", money: 3000, co2: 70, pop: 40, temp: 1.1 },
+        { name: "Дипломат", money: 1000, co2: 50, pop: 60, temp: 1.1 },
+        { name: "Популист", money: 300, co2: 60, pop: 80, temp: 1.1 }
+    ];
+
+    const scenarios = [
+        {
+            title: "Энергетический переход",
+            desc: "Угольные шахты субсидируются государством. Закрыть их сейчас?",
+            source: "МЭА (IEA): Сектор энергетики дает 3/4 выбросов парниковых газов.",
+            options: [
+                { text: "Закрыть немедленно (-500$, -10 CO2, -20 Поп.)", effect: { money: -500, co2: -10, pop: -20, temp: -0.05 } },
+                { text: "Постепенный вывод (-200$, -5 CO2, +5 Поп.)", effect: { money: -200, co2: -5, pop: 5, temp: -0.02 } },
+                { text: "Взять взятку от угольщиков (+800$, +10 CO2, -5 Поп.)", effect: { money: 800, co2: 10, pop: -5, temp: 0.05 } }
+            ]
+        },
+        {
+            title: "Мясной налог",
+            desc: "Животноводство ответственно за огромные выбросы метана. Ввести налог на красное мясо?",
+            source: "FAO: Животноводство генерирует около 14.5% всех антропогенных выбросов.",
+            options: [
+                { text: "Да, высокий налог (+300$, -8 CO2, -15 Поп.)", effect: { money: 300, co2: -8, pop: -15, temp: -0.03 } },
+                { text: "Субсидировать 'мясо из пробирки' (-400$, -4 CO2, +5 Поп.)", effect: { money: -400, co2: -4, pop: 5, temp: -0.01 } },
+                { text: "Оставить как есть (0$, +5 CO2, +10 Поп.)", effect: { money: 0, co2: 5, pop: 10, temp: 0.02 } }
+            ]
+        },
+        {
+            title: "Лесовосстановление",
+            desc: "Масштабная вырубка лесов в бассейне Амазонки и Сибири.",
+            source: "WRI: Леса поглощают около 30% выбросов ископаемого топлива ежегодно.",
+            options: [
+                { text: "Штрафовать корпорации (+400$, -5 CO2, -10 Поп.)", effect: { money: 400, co2: -5, pop: -10, temp: -0.02 } },
+                { text: "Программа высадки лесов (-600$, -10 CO2, +15 Поп.)", effect: { money: -600, co2: -10, pop: 15, temp: -0.04 } },
+                { text: "Продать землю под фермы (+1000$, +15 CO2, 0 Поп.)", effect: { money: 1000, co2: 15, pop: 0, temp: 0.06 } }
+            ]
+        },
+        {
+            title: "Городской транспорт",
+            desc: "Пробки душат города. Как решим вопрос?",
+            source: "IPCC: Транспортный сектор — один из самых быстрорастущих источников CO2.",
+            options: [
+                { text: "Бесплатный электро-транспорт (-800$, -12 CO2, +20 Поп.)", effect: { money: -800, co2: -12, pop: 20, temp: -0.05 } },
+                { text: "Налог на въезд в центр (+300$, -5 CO2, -25 Поп.)", effect: { money: 300, co2: -5, pop: -25, temp: -0.02 } },
+                { text: "Строить больше развязок (-500$, +5 CO2, +5 Поп.)", effect: { money: -500, co2: 5, pop: 5, temp: 0.02 } }
+            ]
+        },
+        {
+            title: "Арктический шельф",
+            desc: "Лёд тает, открывая доступ к нефти. Ваши действия?",
+            source: "NSIDC: Ледяной покров Арктики сокращается на 13% за десятилетие.",
+            options: [
+                { text: "Полный запрет добычи (0$, -10 CO2, +10 Поп.)", effect: { money: 0, co2: -10, pop: 10, temp: -0.03 } },
+                { text: "Бурить всё! (+2000$, +25 CO2, -20 Поп.)", effect: { money: 2000, co2: 25, pop: -20, temp: 0.1 } },
+                { text: "Совместная эко-разведка (-300$, +5 CO2, +5 Поп.)", effect: { money: -300, co2: 5, pop: 5, temp: 0.01 } }
+            ]
+        },
+        {
+            title: "Пластиковый кризис",
+            desc: "Океаны забиты пластиком. Ввести запрет на одноразовую упаковку?",
+            source: "UNEP: К 2050 году в океане может быть больше пластика, чем рыбы.",
+            options: [
+                { text: "Тотальный запрет (-200$, -2 CO2, -5 Поп.)", effect: { money: -200, co2: -2, pop: -5, temp: 0 } },
+                { text: "Налог на производителей (+400$, -1 CO2, -10 Поп.)", effect: { money: 400, co2: -1, pop: -10, temp: 0 } },
+                { text: "Игнорировать (0$, +2 CO2, +5 Поп.)", effect: { money: 0, co2: 2, pop: 5, temp: 0.01 } }
+            ]
+        },
+        {
+            title: "Атомная энергия",
+            desc: "Общество боится АЭС, но это чистая энергия. Что делать?",
+            source: "IAEA: Атомная энергия не производит прямых выбросов CO2 при работе.",
+            options: [
+                { text: "Строить новые реакторы (-1500$, -20 CO2, -30 Поп.)", effect: { money: -1500, co2: -20, pop: -30, temp: -0.08 } },
+                { text: "Закрыть старые АЭС (-500$, +10 CO2, +20 Поп.)", effect: { money: -500, co2: 10, pop: 20, temp: 0.04 } },
+                { text: "Инвестировать в термояд (-2000$, -30 CO2, +5 Поп.)", effect: { money: -2000, co2: -30, pop: 5, temp: -0.1 } }
+            ]
+        },
+        {
+            title: "Кондиционеры vs Планета",
+            desc: "Жара растет, потребление энергии на охлаждение зашкаливает.",
+            source: "IEA: Охлаждение зданий — самый быстрорастущий вид использования энергии.",
+            options: [
+                { text: "Нормы энергоэффективности (-300$, -5 CO2, -10 Поп.)", effect: { money: -300, co2: -5, pop: -10, temp: -0.01 } },
+                { text: "Белое окрашивание крыш (-100$, -2 CO2, +5 Поп.)", effect: { money: -100, co2: -2, pop: 5, temp: -0.02 } },
+                { text: "Ничего не делать (0$, +8 CO2, +5 Поп.)", effect: { money: 0, co2: 8, pop: 5, temp: 0.03 } }
+            ]
+        },
+        {
+            title: "Адаптация городов",
+            desc: "Уровень моря растет. Нужны дамбы.",
+            source: "NASA: Глобальный уровень моря поднялся на 20 см с 1900 года.",
+            options: [
+                { text: "Строить мега-дамбы (-1200$, 0 CO2, +15 Поп.)", effect: { money: -1200, co2: 0, pop: 15, temp: 0 } },
+                { text: "Переселение людей (-800$, 0 CO2, -40 Поп.)", effect: { money: -800, co2: 0, pop: -40, temp: 0 } },
+                { text: "Надеяться на авось (0$, 0 CO2, -10 Поп.)", effect: { money: 0, co2: 0, pop: -10, temp: 0.05 } }
+            ]
+        },
+        {
+            title: "Технологии захвата углерода",
+            desc: "Стартап предлагает выкачивать CO2 прямо из воздуха.",
+            source: "IPCC AR6: Технологии CDR необходимы для достижения чистого нуля.",
+            options: [
+                { text: "Вложить весь бюджет (-2500$, -40 CO2, +10 Поп.)", effect: { money: -2500, co2: -40, pop: 10, temp: -0.15 } },
+                { text: "Малый грант (-300$, -5 CO2, 0 Поп.)", effect: { money: -300, co2: -5, pop: 0, temp: -0.02 } },
+                { text: "Скептически отказать (0$, 0 CO2, 0 Поп.)", effect: { money: 0, co2: 0, pop: 0, temp: 0 } }
+            ]
+        },
+        {
+            title: "Глобальное соглашение",
+            desc: "Мировые лидеры просят вас снизить квоты на выбросы.",
+            source: "Парижское соглашение: Цель — удержать потепление в пределах 1.5°C.",
+            options: [
+                { text: "Подписать и соблюдать (-1000$, -20 CO2, +5 Поп.)", effect: { money: -1000, co2: -20, pop: 5, temp: -0.08 } },
+                { text: "Саботировать встречу (0$, +10 CO2, -10 Поп.)", effect: { money: 0, co2: 10, pop: -10, temp: 0.04 } },
+                { text: "Выйти из соглашения (+500$, +15 CO2, -20 Поп.)", effect: { money: 500, co2: 15, pop: -20, temp: 0.07 } }
+            ]
+        },
+        {
+            title: "Образование",
+            desc: "Молодежь требует ввести климатическую грамотность в школах.",
+            source: "UNESCO: Образование — ключевой элемент глобального ответа на климат.",
+            options: [
+                { text: "Внедрить программу (-200$, -2 CO2, +20 Поп.)", effect: { money: -200, co2: -2, pop: 20, temp: -0.01 } },
+                { text: "Запретить эко-активизм (+100$, +2 CO2, -30 Поп.)", effect: { money: 100, co2: 2, pop: -30, temp: 0.01 } },
+                { text: "Игнорировать (0$, 0 CO2, -5 Поп.)", effect: { money: 0, co2: 0, pop: -5, temp: 0 } }
+            ]
+        },
+        {
+            title: "Сельское хозяйство",
+            desc: "Почвы истощены. Нужен переход к регенеративному земледелию.",
+            source: "Project Drawdown: Регенеративное с/х может секвестрировать гигатонны CO2.",
+            options: [
+                { text: "Субсидии фермерам (-500$, -8 CO2, +15 Поп.)", effect: { money: -500, co2: -8, pop: 15, temp: -0.03 } },
+                { text: "Использовать больше химии (+200$, +5 CO2, -5 Поп.)", effect: { money: 200, co2: 5, pop: -5, temp: 0.02 } },
+                { text: "Ничего не менять (0$, 0 CO2, 0 Поп.)", effect: { money: 0, co2: 0, pop: 0, temp: 0.01 } }
+            ]
+        },
+        {
+            title: "Криптовалюты",
+            desc: "Майнинг потребляет энергию целых стран. Ваши действия?",
+            source: "Cambridge Bitcoin Energy Index: Майнинг потребляет около 150 ТВтч в год.",
+            options: [
+                { text: "Запретить майнинг (0$, -15 CO2, -15 Поп.)", effect: { money: 0, co2: -15, pop: -15, temp: -0.04 } },
+                { text: "Налог на электроэнергию (+600$, -5 CO2, -10 Поп.)", effect: { money: 600, co2: -5, pop: -10, temp: -0.01 } },
+                { text: "Свой гос-токен (+1000$, +10 CO2, +5 Поп.)", effect: { money: 1000, co2: 10, pop: 5, temp: 0.03 } }
+            ]
+        },
+        {
+            title: "Быстрая мода (Fast Fashion)",
+            desc: "Люди покупают и выбрасывают одежду тоннами.",
+            source: "World Bank: На индустрию моды приходится 10% мировых выбросов углерода.",
+            options: [
+                { text: "Налог на утилизацию (+300$, -3 CO2, -15 Поп.)", effect: { money: 300, co2: -3, pop: -15, temp: -0.01 } },
+                { text: "Поддержка секонд-хендов (-100$, -2 CO2, +10 Поп.)", effect: { money: -100, co2: -2, pop: 10, temp: -0.01 } },
+                { text: "Реклама потребления (+400$, +5 CO2, +5 Поп.)", effect: { money: 400, co2: 5, pop: 5, temp: 0.02 } }
+            ]
+        },
+        {
+            title: "Водородное топливо",
+            desc: "Это будущее или дорогая игрушка?",
+            source: "IRENA: Зеленый водород критичен для тяжелой промышленности.",
+            options: [
+                { text: "Масштабная инфраструктура (-1800$, -25 CO2, +10 Поп.)", effect: { money: -1800, co2: -25, pop: 10, temp: -0.07 } },
+                { text: "Исследования (-400$, -5 CO2, +5 Поп.)", effect: { money: -400, co2: -5, pop: 5, temp: -0.02 } },
+                { text: "Оставить ДВС (0$, +10 CO2, 0 Поп.)", effect: { money: 0, co2: 10, pop: 0, temp: 0.03 } }
+            ]
+        },
+        {
+            title: "Озеленение городов",
+            desc: "Бетонные джунгли создают 'тепловые острова'.",
+            source: "EPA: Деревья могут снизить температуру в городе на 1-5°C.",
+            options: [
+                { text: "Вертикальные сады (-500$, -5 CO2, +20 Поп.)", effect: { money: -500, co2: -5, pop: 20, temp: -0.03 } },
+                { text: "Парки вместо парковок (-200$, -3 CO2, -10 Поп.)", effect: { money: -200, co2: -3, pop: -10, temp: -0.02 } },
+                { text: "Больше ТЦ (+700$, +5 CO2, +15 Поп.)", effect: { money: 700, co2: 5, pop: 15, temp: 0.02 } }
+            ]
+        },
+        {
+            title: "Миграционный кризис",
+            desc: "Климатические беженцы у границ. Ваша реакция?",
+            source: "IDMC: Климатические катастрофы вызывают больше перемещений, чем конфликты.",
+            options: [
+                { text: "Принять и обучить (-600$, 0 CO2, -20 Поп.)", effect: { money: -600, co2: 0, pop: -20, temp: 0 } },
+                { text: "Помощь на местах (-400$, 0 CO2, +10 Поп.)", effect: { money: -400, co2: 0, pop: 10, temp: 0 } },
+                { text: "Закрыть границы (-200$, 0 CO2, +20 Поп.)", effect: { money: -200, co2: 0, pop: 20, temp: 0 } }
+            ]
+        },
+        {
+            title: "Солнечные щиты в космосе",
+            desc: "Безумный план: отражать солнечный свет зеркалами на орбите.",
+            source: "Harvard Solar Geoengineering: Это может снизить температуру, но риски неизвестны.",
+            options: [
+                { text: "Запустить проект (-3000$, 0 CO2, +30 Поп.)", effect: { money: -3000, co2: 0, pop: 30, temp: -0.4 } },
+                { text: "Запретить исследования (0$, 0 CO2, -5 Поп.)", effect: { money: 0, co2: 0, pop: -5, temp: 0 } },
+                { text: "Малое тестирование (-500$, 0 CO2, +5 Поп.)", effect: { money: -500, co2: 0, pop: 5, temp: -0.05 } }
+            ]
+        },
+        {
+            title: "Финал: Последний рубеж",
+            desc: "Система на пределе. Вы готовы к итогам вашего правления?",
+            source: "IPCC: Наше будущее зависит от решений, принятых в этом десятилетии.",
+            options: [
+                { text: "Проверить результаты (0, 0, 0)", effect: { money: 0, co2: 0, pop: 0, temp: 0 } }
+            ]
+        }
+    ];
+
+    function showScreen(id) {
+        document.querySelectorAll('#game-container > div').forEach(div => div.classList.add('hidden'));
+        document.getElementById(id).classList.remove('hidden');
+    }
+
+    function selectChar(idx) {
+        const char = characters[idx];
+        state.money = char.money;
+        state.co2 = char.co2;
+        state.pop = char.pop;
+        state.temp = char.temp;
+        updateStats();
+        showScreen('screen-game');
+        renderScenario();
+    }
+
+    function updateStats() {
+        document.getElementById('stat-money').innerText = state.money + "$";
+        document.getElementById('stat-co2').innerText = state.co2;
+        document.getElementById('stat-pop').innerText = state.pop + "%";
+        document.getElementById('stat-temp').innerText = state.temp.toFixed(2) + "°C";
+        
+        // Check for instant fail
+        if (state.pop <= 0) endGame("Вас свергли!", "Народ не выдержал ваших решений. В стране хаос.");
+        if (state.temp >= 2.5) endGame("Тепловая смерть", "Климат прошел точку невозврата. Цивилизация пала.");
+    }
+
+    function renderScenario() {
+        const quest = scenarios[state.step];
+        document.getElementById('quest-title').innerText = quest.title;
+        document.getElementById('quest-desc').innerText = quest.desc;
+        document.getElementById('quest-source').innerText = "Источник: " + quest.source;
+        
+        const optionsDiv = document.getElementById('options');
+        optionsDiv.innerHTML = '';
+        
+        quest.options.forEach(opt => {
+            const btn = document.createElement('button');
+            btn.className = 'btn';
+            btn.innerText = opt.text;
+            
+            // Если денег нет, кнопка неактивна (если только цена не 0 или положительная)
+            if (opt.effect.money < 0 && Math.abs(opt.effect.money) > state.money) {
+                btn.disabled = true;
+                btn.innerText += " (Недостаточно средств)";
+            }
+            
+            btn.onclick = () => applyChoice(opt.effect);
+            optionsDiv.appendChild(btn);
+        });
+    }
+
+    function applyChoice(effect) {
+        state.money += effect.money;
+        state.co2 += effect.co2;
+        state.pop += effect.pop;
+        state.temp += effect.temp;
+        
+        // Ачивки
+        if (state.money > 5000 && !state.achievements.includes("Олигарх")) addAchieve("Олигарх");
+        if (state.co2 < 20 && !state.achievements.includes("Зеленый мессия")) addAchieve("Зеленый мессия");
+        if (effect.money > 500 && state.step === 0) addAchieve("Коррупционер");
+
+        state.step++;
+        if (state.step >= scenarios.length) {
+            calculateFinalResult();
+        } else {
+            updateStats();
+            renderScenario();
+        }
+    }
+
+    function addAchieve(name) {
+        state.achievements.push(name);
+        const div = document.createElement('div');
+        div.className = 'achievement';
+        div.innerText = "🏆 Достижение: " + name;
+        document.getElementById('achievements-log').prepend(div);
+    }
+
+    function calculateFinalResult() {
+        if (state.temp <= 1.5) {
+            endGame("Мир спасен!", "Вам удалось удержать потепление. Планета восстанавливается.");
+        } else if (state.temp < 2.0) {
+            endGame("Тяжелое выживание", "Мир изменился, многие виды вымерли, но человечество адаптировалось.");
+        } else {
+            endGame("Крах", "Засухи и голод разрушили привычный уклад. Мы выжили, но какой ценой?");
+        }
+    }
+
+    function endGame(title, desc) {
+        showScreen('screen-end');
+        document.getElementById('end-title').innerText = title;
+        document.getElementById('end-desc').innerText = desc + ` Итоговая температура: ${state.temp.toFixed(2)}°C. Достижений: ${state.achievements.length}`;
+    }
+</script>
+
+</body>
+</html>
